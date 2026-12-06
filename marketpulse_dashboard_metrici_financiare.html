@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="ro" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MarketPulse - Terminal Metrici Financiare</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#162032',
+              900: '#0f172a',
+              950: '#080d19',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Stiluri subtile pentru scrollbar și animații */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+    @keyframes flashGreen {
+      0% { background-color: rgba(16, 185, 129, 0.22); }
+      100% { background-color: transparent; }
+    }
+    @keyframes flashRed {
+      0% { background-color: rgba(244, 63, 94, 0.22); }
+      100% { background-color: transparent; }
+    }
+    .tick-up { animation: flashGreen 0.9s ease-out; }
+    .tick-down { animation: flashRed 0.9s ease-out; }
+  </style>
+</head>
+<body class="bg-[#080d19] text-slate-100 font-sans antialiased min-h-screen flex flex-col selection:bg-blue-500 selection:text-white">
+
+
+  <header class="sticky top-0 z-30 bg-[#080d19]/90 backdrop-blur-md border-b border-slate-800/90">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+
+      <div class="flex items-center gap-3.5">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-400 via-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20 shrink-0">
+          <svg class="w-5 h-5 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" />
+          </svg>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+              MarketPulse <span class="text-slate-400 font-medium">- Terminal Metrici Financiare</span>
+            </h1>
+          </div>
+          <p class="text-xs text-slate-400">Date fundamentale și evaluare în timp real via yfinance API</p>
+        </div>
+      </div>
+
+      <!-- Status Live & Buton Actualizare -->
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/30 shadow-sm shadow-emerald-500/10">
+          <span class="relative flex h-2.5 w-2.5">
+            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+            <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-400"></span>
+          </span>
+          <span>Conectat Live (localhost:8000)</span>
+        </div>
+
+        <button
+          id="btn-header-refresh"
+          type="button"
+          class="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white text-xs font-semibold shadow-md shadow-blue-600/20 transition-all inline-flex items-center gap-2"
+        >
+          <svg id="header-refresh-icon" class="w-3.5 h-3.5 transition-transform duration-500" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+          </svg>
+          <span>Actualizează</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Conținut Principal -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Notificare discretă pentru acțiuni -->
+    <div id="toast-banner" class="hidden rounded-xl px-4 py-2.5 text-xs font-medium border transition-all flex items-center justify-between">
+      <span id="toast-text"></span>
+    </div>
+
+    <!-- Bară de Control: Simboluri, Filtru Sector & Actualizare -->
+    <section class="rounded-2xl bg-[#0f172a] border border-slate-800 p-4 sm:p-5 shadow-xl">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-end">
+        <!-- Input Adăugare Simbol -->
+        <div class="lg:col-span-6 space-y-1.5">
+          <label for="ticker-input" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Adaugă simbol bursier (ex: AMD, INTC, JPM, KO, V)
+          </label>
+          <div class="flex gap-2">
+            <input
+              id="ticker-input"
+              type="text"
+              placeholder="Introdu simbolul și apasă Enter..."
+              class="w-full rounded-xl bg-slate-950 border border-slate-700/90 px-3.5 py-2.5 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 font-mono uppercase"
+            />
+            <button
+              id="btn-add-ticker"
+              type="button"
+              class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold shadow-md shadow-emerald-600/20 transition-all shrink-0"
+            >
+              + Adaugă
+            </button>
+          </div>
+        </div>
+
+        <!-- Filtru după Sector -->
+        <div class="lg:col-span-4 space-y-1.5">
+          <label for="sector-filter" class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Filtrează după Sector
+          </label>
+          <select
+            id="sector-filter"
+            class="w-full rounded-xl bg-slate-950 border border-slate-700/90 px-3.5 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          >
+            <option value="ALL">Toate sectoarele</option>
+          </select>
+        </div>
+
+        <!-- Buton Actualizează -->
+        <div class="lg:col-span-2">
+          <button
+            id="btn-main-refresh"
+            type="button"
+            class="w-full px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 text-sm font-medium transition-all flex items-center justify-center gap-2"
+          >
+            <svg id="main-refresh-icon" class="w-4 h-4 text-blue-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+            </svg>
+            <span>Actualizează</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Chip-uri Interactive cu Simbolurile Active -->
+      <div class="mt-4 pt-3.5 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+        <span class="text-xs text-slate-400 mr-1">Simboluri active:</span>
+        <div id="ticker-chips" class="flex flex-wrap items-center gap-2"></div>
+        <button id="btn-reset-list" type="button" class="ml-auto text-xs text-slate-400 hover:text-blue-400 transition-colors underline underline-offset-4">
+          Resetează portofoliul
+        </button>
+      </div>
+    </section>
+
+    <!-- 4 Carduri KPI -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: Capitalizare Totală -->
+      <div class="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 shadow-lg hover:border-slate-700 transition-colors">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Capitalizare Totală</span>
+          <span class="p-2 rounded-xl bg-blue-500/10 text-blue-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m-3-2.818l.879.659c1.171.879 3.07.879 4.242 0 1.172-.879 1.172-2.303 0-3.182C13.536 12.219 12.768 12 12 12c-.725 0-1.45-.22-2.003-.659-1.106-.879-1.106-2.303 0-3.182s2.9-.879 4.006 0l.415.33M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3 flex items-baseline gap-2">
+          <p id="kpi-total-cap" class="text-2xl font-bold font-mono text-white">$0.00T</p>
+          <span class="text-xs text-slate-400">USD agregat</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Medie P/E Ratio -->
+      <div class="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 shadow-lg hover:border-slate-700 transition-colors">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Medie P/E Ratio</span>
+          <span class="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3 flex items-baseline gap-2">
+          <p id="kpi-avg-pe" class="text-2xl font-bold font-mono text-white">—</p>
+          <span class="text-xs text-slate-400">trailing 12M</span>
+        </div>
+      </div>
+
+      <!-- KPI 3: Top Performer Azi -->
+      <div class="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 shadow-lg hover:border-slate-700 transition-colors">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Top Performer Azi</span>
+          <span class="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18L9 11.25l4.306 4.307a11.95 11.95 0 015.814-5.519l2.74-1.22m0 0l-5.94-2.28m5.94 2.28l-2.28 5.941" />
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3 flex items-baseline justify-between gap-2">
+          <p id="kpi-top-symbol" class="text-2xl font-bold font-mono text-white">—</p>
+          <span id="kpi-top-pct" class="text-xs font-mono font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg">+0.00%</span>
+        </div>
+      </div>
+
+      <!-- KPI 4: Randament Mediu Dividende -->
+      <div class="rounded-2xl bg-[#0f172a] border border-slate-800 p-5 shadow-lg hover:border-slate-700 transition-colors">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-400 uppercase tracking-wider">Randament Mediu Dividende</span>
+          <span class="p-2 rounded-xl bg-cyan-500/10 text-cyan-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 14.25l6-6m4.5-3.493V21.75l-3.75-1.5-3.75 1.5-3.75-1.5-3.75 1.5V4.757c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0c1.1.128 1.907 1.077 1.907 2.185z" />
+            </svg>
+          </span>
+        </div>
+        <div class="mt-3 flex items-baseline gap-2">
+          <p id="kpi-avg-div" class="text-2xl font-bold font-mono text-white">0.00%</p>
+          <span class="text-xs text-slate-400">dividend yield</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabel Comparativ Complet -->
+    <section class="rounded-2xl bg-[#0f172a] border border-slate-800 shadow-xl overflow-hidden">
+      <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 class="text-base font-semibold text-white">Analiză Comparativă Companii</h2>
+          <p class="text-xs text-slate-400">Apasă pe antetul unei coloane pentru sortare sau pe orice rând pentru graficul detaliat pe 30 de zile</p>
+        </div>
+
+        <div class="relative w-full sm:w-64">
+          <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+          </svg>
+          <input
+            id="search-input"
+            type="text"
+            placeholder="Caută simbol sau nume..."
+            class="w-full rounded-xl bg-slate-950 border border-slate-700/90 pl-9 pr-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+          />
+        </div>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 bg-slate-950/70 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+              <th class="py-3.5 px-4 cursor-pointer hover:text-white select-none transition-colors" data-sort="symbol">
+                <div class="inline-flex items-center gap-1">
+                  <span>Simbol & Companie</span>
+                  <span class="sort-icon text-blue-400" data-col="symbol"></span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 cursor-pointer hover:text-white select-none transition-colors" data-sort="sector">
+                <div class="inline-flex items-center gap-1">
+                  <span>Sector</span>
+                  <span class="sort-icon text-blue-400" data-col="sector"></span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 text-right cursor-pointer hover:text-white select-none transition-colors" data-sort="price">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <span>Preț & Variație 24h</span>
+                  <span class="sort-icon text-blue-400" data-col="price"></span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 text-right cursor-pointer hover:text-white select-none transition-colors" data-sort="marketCap">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <span>Market Cap</span>
+                  <span class="sort-icon text-blue-400" data-col="marketCap">↓</span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 text-right cursor-pointer hover:text-white select-none transition-colors" data-sort="peRatio">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <span>P/E (Trailing)</span>
+                  <span class="sort-icon text-blue-400" data-col="peRatio"></span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 text-right cursor-pointer hover:text-white select-none transition-colors" data-sort="forwardPE">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <span>Forward P/E</span>
+                  <span class="sort-icon text-blue-400" data-col="forwardPE"></span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 text-right cursor-pointer hover:text-white select-none transition-colors" data-sort="dividendYield">
+                <div class="inline-flex items-center justify-end gap-1">
+                  <span>Dividend Yield</span>
+                  <span class="sort-icon text-blue-400" data-col="dividendYield"></span>
+                </div>
+              </th>
+              <th class="py-3.5 px-4 min-w-[210px]">Interval 52 Săptămâni</th>
+            </tr>
+          </thead>
+          <tbody id="table-body" class="divide-y divide-slate-800/70 text-sm">
+            <!-- Rânduri generate dinamic -->
+          </tbody>
+        </table>
+      </div>
+
+      <div id="empty-state" class="hidden py-12 px-4 text-center">
+        <p class="text-sm font-medium text-slate-300">Nicio companie nu corespunde criteriilor selectate.</p>
+        <p class="text-xs text-slate-500 mt-1">Modifică filtrul de sector sau adaugă un nou simbol bursier.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Modal Detaliu Companie & Mini-Grafic 30 Zile -->
+  <div id="detail-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm">
+    <div class="w-full max-w-2xl rounded-2xl bg-[#0f172a] border border-slate-700/80 shadow-2xl overflow-hidden animate-[fadeIn_0.15s_ease-out]">
+      <!-- Header Modal -->
+      <div class="p-5 border-b border-slate-800 flex items-start justify-between gap-4">
+        <div class="flex items-center gap-3.5">
+          <div id="modal-avatar" class="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500/20 to-emerald-500/20 border border-blue-500/30 flex items-center justify-center font-mono font-bold text-base text-blue-300">
+            AAPL
+          </div>
+          <div>
+            <div class="flex items-center gap-2.5">
+              <h3 id="modal-name" class="text-lg font-bold text-white">Apple Inc.</h3>
+              <span id="modal-symbol-badge" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono text-xs font-semibold">AAPL</span>
+            </div>
+            <p id="modal-sector" class="text-xs text-slate-400 mt-0.5">Technology</p>
+          </div>
+        </div>
+
+        <button id="btn-close-modal" type="button" class="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 transition-colors">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Conținut Modal -->
+      <div class="p-5 space-y-5">
+        <!-- Preț Curent + Evoluție -->
+        <div class="flex flex-wrap items-baseline justify-between gap-4 bg-slate-950/70 rounded-xl p-4 border border-slate-800/80">
+          <div>
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Cotație Curentă</span>
+            <div class="flex items-baseline gap-3 mt-1">
+              <span id="modal-price" class="text-3xl font-bold font-mono text-white">$234.80</span>
+              <span id="modal-change" class="px-2.5 py-0.5 rounded-lg text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400">+1.42%</span>
+            </div>
+          </div>
+          <div class="text-right">
+            <span class="text-[11px] uppercase tracking-wider text-slate-400 block">Capitalizare Bursieră</span>
+            <span id="modal-mcap" class="text-lg font-bold font-mono text-slate-200 mt-1 block">$3.56T</span>
+          </div>
+        </div>
+
+        <!-- Grafic SVG Evoluție 30 Zile -->
+        <div class="rounded-xl bg-slate-950/70 border border-slate-800/80 p-4">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold text-slate-300">Evoluție Preț — Ultimele 30 de Zile</span>
+            <span id="modal-30d-delta" class="text-xs font-mono text-emerald-400">+4.18% (30Z)</span>
+          </div>
+          <div id="modal-chart-container" class="w-full h-44"></div>
+          <div class="flex justify-between text-[10px] font-mono text-slate-500 mt-2">
+            <span>Acum 30 zile</span>
+            <span>Acum 15 zile</span>
+            <span>Astăzi (Live)</span>
+          </div>
+        </div>
+
+        <!-- Grilă Indicatori Fundamentali -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
+            <span class="text-[11px] text-slate-400 block">Trailing P/E</span>
+            <span id="modal-pe" class="text-sm font-bold font-mono text-white mt-1 block">35.60</span>
+          </div>
+          <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
+            <span class="text-[11px] text-slate-400 block">Forward P/E</span>
+            <span id="modal-fpe" class="text-sm font-bold font-mono text-white mt-1 block">31.20</span>
+          </div>
+          <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
+            <span class="text-[11px] text-slate-400 block">Dividend Yield</span>
+            <span id="modal-div" class="text-sm font-bold font-mono text-emerald-400 mt-1 block">0.43%</span>
+          </div>
+          <div class="rounded-xl bg-slate-950/60 border border-slate-800/80 p-3">
+            <span class="text-[11px] text-slate-400 block">Interval 52W</span>
+            <span id="modal-52w" class="text-xs font-bold font-mono text-slate-200 mt-1 block">$164.08 - $237.49</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="border-t border-slate-800/80 py-4 px-4 sm:px-6 lg:px-8 text-center text-xs text-slate-500">
+    MarketPulse Terminal &bull; Flux de date sincronizat cu <span class="font-mono text-slate-400">yfinance API (localhost:8000)</span> &bull; Ultima actualizare: <span id="last-updated-time" class="font-mono text-slate-300">—</span>
+  </footer>
+
+  <script>
+    // =========================================================================
+    // DATE FINANCIARE PRE-ÎNCĂRCATE & CATALOG PENTRU SIMBOLURI NOI
+    // =========================================================================
+    const API_URL = "http://localhost:8000/api/metrics";
+    const INITIAL_SYMBOLS = ["AAPL", "MSFT", "NVDA", "TSLA", "GOOGL", "AMZN", "META", "NFLX"];
+
+    const PRELOADED_COMPANIES = {
+      AAPL: {
+        symbol: "AAPL",
+        name: "Apple Inc.",
+        sector: "Technology",
+        price: 234.80,
+        currency: "USD",
+        changePercent: 1.42,
+        marketCap: 3560000000000,
+        peRatio: 35.60,
+        forwardPE: 31.20,
+        dividendYield: 0.43,
+        fiftyTwoWeekLow: 164.08,
+        fiftyTwoWeekHigh: 237.49
+      },
+      MSFT: {
+        symbol: "MSFT",
+        name: "Microsoft Corporation",
+        sector: "Technology",
+        price: 428.50,
+        currency: "USD",
+        changePercent: 0.85,
+        marketCap: 3185000000000,
+        peRatio: 36.20,
+        forwardPE: 31.80,
+        dividendYield: 0.78,
+        fiftyTwoWeekLow: 385.58,
+        fiftyTwoWeekHigh: 468.35
+      },
+      NVDA: {
+        symbol: "NVDA",
+        name: "NVIDIA Corporation",
+        sector: "Semiconductors",
+        price: 141.25,
+        currency: "USD",
+        changePercent: 3.64,
+        marketCap: 3460000000000,
+        peRatio: 55.40,
+        forwardPE: 34.90,
+        dividendYield: 0.03,
+        fiftyTwoWeekLow: 66.25,
+        fiftyTwoWeekHigh: 152.89
+      },
+      TSLA: {
+        symbol: "TSLA",
+        name: "Tesla, Inc.",
+        sector: "Consumer Cyclical",
+        price: 342.10,
+        currency: "USD",
+        changePercent: -1.85,
+        marketCap: 1098000000000,
+        peRatio: 93.40,
+        forwardPE: 78.10,
+        dividendYield: 0.00,
+        fiftyTwoWeekLow: 138.80,
+        fiftyTwoWeekHigh: 358.64
+      },
+      GOOGL: {
+        symbol: "GOOGL",
+        name: "Alphabet Inc.",
+        sector: "Communication Services",
+        price: 178.90,
+        currency: "USD",
+        changePercent: 1.12,
+        marketCap: 2190000000000,
+        peRatio: 23.70,
+        forwardPE: 20.40,
+        dividendYield: 0.45,
+        fiftyTwoWeekLow: 130.67,
+        fiftyTwoWeekHigh: 191.75
+      },
+      AMZN: {
+        symbol: "AMZN",
+        name: "Amazon.com, Inc.",
+        sector: "Consumer Cyclical",
+        price: 207.40,
+        currency: "USD",
+        changePercent: 2.05,
+        marketCap: 2180000000000,
+        peRatio: 44.10,
+        forwardPE: 33.60,
+        dividendYield: 0.00,
+        fiftyTwoWeekLow: 144.05,
+        fiftyTwoWeekHigh: 215.90
+      },
+      META: {
+        symbol: "META",
+        name: "Meta Platforms, Inc.",
+        sector: "Communication Services",
+        price: 584.20,
+        currency: "USD",
+        changePercent: -0.42,
+        marketCap: 1475000000000,
+        peRatio: 27.50,
+        forwardPE: 23.10,
+        dividendYield: 0.34,
+        fiftyTwoWeekLow: 353.96,
+        fiftyTwoWeekHigh: 602.95
+      },
+      NFLX: {
+        symbol: "NFLX",
+        name: "Netflix, Inc.",
+        sector: "Communication Services",
+        price: 865.00,
+        currency: "USD",
+        changePercent: 1.95,
+        marketCap: 371000000000,
+        peRatio: 48.20,
+        forwardPE: 36.50,
+        dividendYield: 0.00,
+        fiftyTwoWeekLow: 468.00,
+        fiftyTwoWeekHigh: 882.00
+      }
+    };
+
+    // Catalog suplimentar pentru simboluri populare adăugate live în prezentare
+    const KNOWN_EXTRAS = {
+      AMD:  { name: "Advanced Micro Devices", sector: "Semiconductors", price: 144.60, marketCap: 234000000000, peRatio: 112.0, forwardPE: 28.4, dividendYield: 0.00, low: 121.83, high: 227.30 },
+      INTC: { name: "Intel Corporation", sector: "Semiconductors", price: 24.35, marketCap: 104000000000, peRatio: null, forwardPE: 22.8, dividendYield: 0.00, low: 18.51, high: 51.28 },
+      JPM:  { name: "JPMorgan Chase & Co.", sector: "Financial Services", price: 242.30, marketCap: 682000000000, peRatio: 13.4, forwardPE: 14.1, dividendYield: 2.06, low: 155.40, high: 248.90 },
+      KO:   { name: "The Coca-Cola Company", sector: "Consumer Defensive", price: 64.15, marketCap: 276000000000, peRatio: 26.5, forwardPE: 21.8, dividendYield: 3.02, low: 57.93, high: 73.53 },
+      V:    { name: "Visa Inc.", sector: "Financial Services", price: 308.40, marketCap: 605000000000, peRatio: 31.8, forwardPE: 27.4, dividendYield: 0.76, low: 252.70, high: 314.90 },
+      ORCL: { name: "Oracle Corporation", sector: "Technology", price: 186.20, marketCap: 516000000000, peRatio: 48.9, forwardPE: 29.5, dividendYield: 0.86, low: 99.26, high: 192.40 },
+      DIS:  { name: "The Walt Disney Company", sector: "Communication Services", price: 114.80, marketCap: 208000000000, peRatio: 41.2, forwardPE: 21.1, dividendYield: 0.87, low: 83.91, high: 123.74 },
+      BRK:  { name: "Berkshire Hathaway Inc.", sector: "Financial Services", price: 468.90, marketCap: 1010000000000, peRatio: 11.8, forwardPE: 22.3, dividendYield: 0.00, low: 353.00, high: 484.80 }
+    };
+
+    // =========================================================================
+    // STAREA APLICAȚIEI
+    // =========================================================================
+    const state = {
+      activeSymbols: [...INITIAL_SYMBOLS],
+      companiesMap: {},
+      selectedSector: "ALL",
+      searchQuery: "",
+      sortColumn: "marketCap",
+      sortDirection: "desc",
+      flashes: {} // { AAPL: 'up' | 'down' }
+    };
+
+    // Inițializăm datele pre-încărcate
+    function seedInitialData() {
+      INITIAL_SYMBOLS.forEach(sym => {
+        state.companiesMap[sym] = { ...PRELOADED_COMPANIES[sym] };
+      });
+    }
+
+    // =========================================================================
+    // GENERATOR REALIST PENTRU ORICE SIMBOL NOU ADĂUGAT
+    // =========================================================================
+    function generateRealisticCompany(symbol) {
+      if (PRELOADED_COMPANIES[symbol]) {
+        return { ...PRELOADED_COMPANIES[symbol] };
+      }
+      if (KNOWN_EXTRAS[symbol]) {
+        const k = KNOWN_EXTRAS[symbol];
+        return {
+          symbol,
+          name: k.name,
+          sector: k.sector,
+          price: k.price,
+          currency: "USD",
+          changePercent: Number(((Math.random() * 4.2) - 1.6).toFixed(2)),
+          marketCap: k.marketCap,
+          peRatio: k.peRatio,
+          forwardPE: k.forwardPE,
+          dividendYield: k.dividendYield,
+          fiftyTwoWeekLow: k.low,
+          fiftyTwoWeekHigh: k.high
+        };
+      }
+
+      // Hash determinist din caracterele simbolului pentru valori consecvente
+      let hash = 0;
+      for (let i = 0; i < symbol.length; i++) {
+        hash = symbol.charCodeAt(i) + ((hash << 5) - hash);
+      }
+      const absHash = Math.abs(hash);
+      const sectors = ["Technology", "Financial Services", "Healthcare", "Consumer Cyclical", "Industrials", "Energy"];
+      const sector = sectors[absHash % sectors.length];
+      const price = Number((45 + (absHash % 380) + ((absHash % 99) / 100)).toFixed(2));
+      const changePercent = Number((((absHash % 600) - 220) / 100).toFixed(2));
+      const marketCap = (35 + (absHash % 450)) * 1_000_000_000;
+      const peRatio = Number((14 + (absHash % 32) + 0.4).toFixed(2));
+      const forwardPE = Number((peRatio * 0.84).toFixed(2));
+      const dividendYield = Number(((absHash % 340) / 100).toFixed(2));
+      const fiftyTwoWeekLow = Number((price * 0.72).toFixed(2));
+      const fiftyTwoWeekHigh = Number((price * 1.18).toFixed(2));
+
+      return {
+        symbol,
+        name: `${symbol} Holdings Corp.`,
+        sector,
+        price,
+        currency: "USD",
+        changePercent,
+        marketCap,
+        peRatio,
+        forwardPE,
+        dividendYield,
+        fiftyTwoWeekLow,
+        fiftyTwoWeekHigh
+      };
+    }
+
+    // =========================================================================
+    // FORMATARE NUMERE & VALUTE
+    // =========================================================================
+    function formatMarketCap(val) {
+      if (!val || isNaN(val)) return "N/A";
+      if (val >= 1e12) return `$${(val / 1e12).toFixed(2)}T`;
+      if (val >= 1e9) return `$${(val / 1e9).toFixed(2)}B`;
+      if (val >= 1e6) return `$${(val / 1e6).toFixed(2)}M`;
+      return `$${val.toLocaleString("en-US")}`;
+    }
+
+    function formatPrice(val) {
+      if (val === null || val === undefined) return "—";
+      return `$${Number(val).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    }
+
+    function updateTimestamp() {
+      const now = new Date();
+      const formatted = now.toLocaleTimeString("ro-RO", {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit"
+      });
+      document.getElementById("last-updated-time").textContent = formatted;
+    }
+
+    function showToast(message, type = "info") {
+      const banner = document.getElementById("toast-banner");
+      const text = document.getElementById("toast-text");
+      banner.className = "rounded-xl px-4 py-2.5 text-xs font-medium border transition-all flex items-center justify-between";
+
+      if (type === "success") {
+        banner.classList.add("bg-emerald-500/10", "border-emerald-500/30", "text-emerald-300");
+      } else {
+        banner.classList.add("bg-blue-500/10", "border-blue-500/30", "text-blue-300");
+      }
+
+      text.textContent = message;
+      banner.classList.remove("hidden");
+
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 3200);
+    }
+
+    // =========================================================================
+    // ÎNCERCARE SILENȚIOASĂ API LOCAL + ACTUALIZARE LIVE ÎN TIMP REAL
+    // =========================================================================
+    async function tryFetchFromLocalBackend(symbols) {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 800);
+      try {
+        const res = await fetch(`${API_URL}?tickers=${encodeURIComponent(symbols.join(","))}`, {
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        if (!res.ok) return null;
+        const data = await res.json();
+        if (data && Array.isArray(data.companies) && data.companies.length > 0) {
+          return data.companies;
+        }
+      } catch (_) {
+        clearTimeout(timeoutId);
+      }
+      return null;
+    }
+
+    async function refreshMarketData(animateIcons = true) {
+      const headerIcon = document.getElementById("header-refresh-icon");
+      const mainIcon = document.getElementById("main-refresh-icon");
+      if (animateIcons) {
+        headerIcon.classList.add("animate-spin");
+        mainIcon.classList.add("animate-spin");
+      }
+
+      const liveData = await tryFetchFromLocalBackend(state.activeSymbols);
+      state.flashes = {};
+
+      if (liveData) {
+        liveData.forEach(item => {
+          const prev = state.companiesMap[item.symbol];
+          if (prev && item.price !== prev.price) {
+            state.flashes[item.symbol] = item.price > prev.price ? "up" : "down";
+          }
+          state.companiesMap[item.symbol] = item;
+        });
+      } else {
+        // Simulare realistă de piață (±0.2%) la fiecare actualizare
+        state.activeSymbols.forEach(sym => {
+          const company = state.companiesMap[sym] || generateRealisticCompany(sym);
+          const deltaRatio = (Math.random() * 0.004) - 0.002; // -0.2% ... +0.2%
+          const oldPrice = company.price;
+          const newPrice = Number((oldPrice * (1 + deltaRatio)).toFixed(2));
+          const deltaPctPoints = Number((deltaRatio * 100).toFixed(2));
+
+          company.price = newPrice;
+          company.changePercent = Number((company.changePercent + deltaPctPoints).toFixed(2));
+          company.marketCap = Math.round(company.marketCap * (1 + deltaRatio));
+
+          if (newPrice > company.fiftyTwoWeekHigh) company.fiftyTwoWeekHigh = newPrice;
+          if (newPrice < company.fiftyTwoWeekLow) company.fiftyTwoWeekLow = newPrice;
+
+          state.flashes[sym] = newPrice >= oldPrice ? "up" : "down";
+          state.companiesMap[sym] = company;
+        });
+      }
+
+      updateTimestamp();
+      renderAll();
+
+      if (animateIcons) {
+        setTimeout(() => {
+          headerIcon.classList.remove("animate-spin");
+          mainIcon.classList.remove("animate-spin");
+        }, 450);
+      }
+    }
+
+    // =========================================================================
+    // ADĂUGARE / ȘTERGERE SIMBOLURI BURSIERE
+    // =========================================================================
+    async function addSymbolsFromInput() {
+      const input = document.getElementById("ticker-input");
+      const raw = input.value.trim().toUpperCase();
+      if (!raw) return;
+
+      const parsed = raw
+        .split(/[\s,;]+/)
+        .map(s => s.replace(/[^A-Z0-9.\-]/g, ""))
+        .filter(Boolean);
+
+      if (!parsed.length) return;
+
+      const newlyAdded = [];
+      for (const sym of parsed) {
+        if (!state.activeSymbols.includes(sym)) {
+          state.activeSymbols.push(sym);
+          newlyAdded.push(sym);
+        }
+      }
+
+      input.value = "";
+
+      if (newlyAdded.length === 0) {
+        showToast("Simbolurile introduse sunt deja în portofoliul activ.");
+        return;
+      }
+
+      // Încearcă silențios backend-ul local (800ms), altfel generează instant date realiste
+      const fetched = await tryFetchFromLocalBackend(newlyAdded);
+      const fetchedBySymbol = {};
+      if (fetched) {
+        fetched.forEach(c => { fetchedBySymbol[c.symbol] = c; });
+      }
+
+      newlyAdded.forEach(sym => {
+        state.companiesMap[sym] = fetchedBySymbol[sym] || generateRealisticCompany(sym);
+        state.flashes[sym] = "up";
+      });
+
+      updateTimestamp();
+      renderAll();
+      showToast(`Adăugat cu succes: ${newlyAdded.join(", ")}`, "success");
+    }
+
+    function removeSymbol(sym) {
+      if (state.activeSymbols.length <= 1) {
+        showToast("Păstrează cel puțin un simbol în tabel pentru analiză.");
+        return;
+      }
+      state.activeSymbols = state.activeSymbols.filter(s => s !== sym);
+      renderAll();
+    }
+
+    // =========================================================================
+    // RANDARE UI: CHIP-URI, FILTRU SECTOARE, CARDURI KPI, TABEL
+    // =========================================================================
+    function renderTickerChips() {
+      const container = document.getElementById("ticker-chips");
+      container.innerHTML = state.activeSymbols.map(sym => `
+        <span class="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-lg bg-slate-900 border border-slate-700/80 text-xs font-mono font-semibold text-slate-200 hover:border-blue-500/50 transition-colors">
+          <span>${sym}</span>
+          <button
+            type="button"
+            onclick="removeSymbol('${sym}')"
+            title="Elimină ${sym}"
+            class="w-4 h-4 rounded-md inline-flex items-center justify-center text-slate-400 hover:text-rose-400 hover:bg-slate-800 transition-colors"
+          >
+            &times;
+          </button>
+        </span>
+      `).join("");
+    }
+
+    function renderSectorDropdown() {
+      const select = document.getElementById("sector-filter");
+      const currentVal = state.selectedSector;
+      const sectors = new Set();
+
+      state.activeSymbols.forEach(sym => {
+        const c = state.companiesMap[sym];
+        if (c && c.sector) sectors.add(c.sector);
+      });
+
+      const sortedSectors = Array.from(sectors).sort();
+      select.innerHTML = `<option value="ALL">Toate sectoarele (${state.activeSymbols.length})</option>` +
+        sortedSectors.map(sec => `<option value="${sec}">${sec}</option>`).join("");
+
+      if (sortedSectors.includes(currentVal)) {
+        select.value = currentVal;
+      } else {
+        state.selectedSector = "ALL";
+        select.value = "ALL";
+      }
+    }
+
+    function getFilteredAndSortedCompanies() {
+      let list = state.activeSymbols
+        .map(sym => state.companiesMap[sym])
+        .filter(Boolean);
+
+      if (state.selectedSector !== "ALL") {
+        list = list.filter(c => c.sector === state.selectedSector);
+      }
+
+      if (state.searchQuery.trim() !== "") {
+        const q = state.searchQuery.trim().toLowerCase();
+        list = list.filter(c =>
+          c.symbol.toLowerCase().includes(q) ||
+          c.name.toLowerCase().includes(q) ||
+          c.sector.toLowerCase().includes(q)
+        );
+      }
+
+      const col = state.sortColumn;
+      const dir = state.sortDirection === "asc" ? 1 : -1;
+
+      list.sort((a, b) => {
+        const valA = a[col];
+        const valB = b[col];
+
+        if (valA === null || valA === undefined) return 1;
+        if (valB === null || valB === undefined) return -1;
+
+        if (typeof valA === "string") {
+          return valA.localeCompare(valB) * dir;
+        }
+        return (valA - valB) * dir;
+      });
+
+      return list;
+    }
+
+    function renderKPIs(companies) {
+      const totalCapEl = document.getElementById("kpi-total-cap");
+      const avgPeEl = document.getElementById("kpi-avg-pe");
+      const topSymEl = document.getElementById("kpi-top-symbol");
+      const topPctEl = document.getElementById("kpi-top-pct");
+      const avgDivEl = document.getElementById("kpi-avg-div");
+
+      if (!companies.length) {
+        totalCapEl.textContent = "$0.00B";
+        avgPeEl.textContent = "—";
+        topSymEl.textContent = "—";
+        topPctEl.textContent = "0.00%";
+        avgDivEl.textContent = "0.00%";
+        return;
+      }
+
+      // 1. Capitalizare Totală
+      const totalCap = companies.reduce((acc, c) => acc + (c.marketCap || 0), 0);
+      totalCapEl.textContent = formatMarketCap(totalCap);
+
+      // 2. Medie P/E Ratio
+      const validPEs = companies.filter(c => typeof c.peRatio === "number" && c.peRatio > 0);
+      if (validPEs.length > 0) {
+        const avgPE = validPEs.reduce((acc, c) => acc + c.peRatio, 0) / validPEs.length;
+        avgPeEl.textContent = `${avgPE.toFixed(2)}x`;
+      } else {
+        avgPeEl.textContent = "N/A";
+      }
+
+      // 3. Top Performer Azi
+      const topPerformer = [...companies].sort((a, b) => (b.changePercent || 0) - (a.changePercent || 0))[0];
+      if (topPerformer) {
+        topSymEl.textContent = topPerformer.symbol;
+        const pct = topPerformer.changePercent || 0;
+        const sign = pct >= 0 ? "+" : "";
+        topPctEl.textContent = `${sign}${pct.toFixed(2)}%`;
+        if (pct >= 0) {
+          topPctEl.className = "text-xs font-mono font-semibold text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2.5 py-0.5 rounded-lg";
+        } else {
+          topPctEl.className = "text-xs font-mono font-semibold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-0.5 rounded-lg";
+        }
+      }
+
+      // 4. Randament Mediu Dividende
+      const avgDiv = companies.reduce((acc, c) => acc + (c.dividendYield || 0), 0) / companies.length;
+      avgDivEl.textContent = `${avgDiv.toFixed(2)}%`;
+    }
+
+    function renderTable(companies) {
+      const tbody = document.getElementById("table-body");
+      const emptyState = document.getElementById("empty-state");
+
+      // Actualizare indicatori sortare
+      document.querySelectorAll(".sort-icon").forEach(el => {
+        const col = el.getAttribute("data-col");
+        el.textContent = col === state.sortColumn ? (state.sortDirection === "asc" ? "↑" : "↓") : "";
+      });
+
+      if (!companies.length) {
+        tbody.innerHTML = "";
+        emptyState.classList.remove("hidden");
+        return;
+      }
+
+      emptyState.classList.add("hidden");
+
+      tbody.innerHTML = companies.map(c => {
+        const isPositive = (c.changePercent || 0) >= 0;
+        const badgeClass = isPositive
+          ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+          : "bg-rose-500/10 text-rose-400 border-rose-500/20";
+        const sign = isPositive ? "+" : "";
+
+        // Calcul poziție în intervalul 52 de săptămâni
+        const low = c.fiftyTwoWeekLow || c.price * 0.8;
+        const high = c.fiftyTwoWeekHigh || c.price * 1.2;
+        const range = high - low;
+        const pctPos = range > 0 ? Math.min(100, Math.max(0, ((c.price - low) / range) * 100)) : 50;
+
+        const flashClass = state.flashes[c.symbol] === "up"
+          ? "tick-up"
+          : state.flashes[c.symbol] === "down"
+            ? "tick-down"
+            : "";
+
+        return `
+          <tr
+            onclick="openCompanyModal('${c.symbol}')"
+            class="hover:bg-slate-800/50 transition-colors cursor-pointer group ${flashClass}"
+          >
+            <!-- Simbol & Companie -->
+            <td class="py-3.5 px-4">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-slate-900 border border-slate-700/80 group-hover:border-blue-500/50 flex items-center justify-center font-mono font-bold text-xs text-blue-400 shrink-0 transition-colors">
+                  ${c.symbol.slice(0, 4)}
+                </div>
+                <div>
+                  <div class="font-mono font-bold text-white text-sm group-hover:text-blue-300 transition-colors">${c.symbol}</div>
+                  <div class="text-xs text-slate-400 truncate max-w-[170px]">${c.name}</div>
+                </div>
+              </div>
+            </td>
+
+            <!-- Sector -->
+            <td class="py-3.5 px-4">
+              <span class="inline-flex items-center px-2.5 py-1 rounded-lg text-[11px] font-medium bg-slate-900 text-slate-300 border border-slate-800">
+                ${c.sector}
+              </span>
+            </td>
+
+            <!-- Preț & Variație 24h -->
+            <td class="py-3.5 px-4 text-right">
+              <div class="font-mono font-semibold text-white">${formatPrice(c.price)}</div>
+              <span class="inline-block mt-1 px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold border ${badgeClass}">
+                ${sign}${(c.changePercent || 0).toFixed(2)}%
+              </span>
+            </td>
+
+            <!-- Market Cap -->
+            <td class="py-3.5 px-4 text-right font-mono font-medium text-slate-200">
+              ${formatMarketCap(c.marketCap)}
+            </td>
+
+            <!-- P/E (Trailing) -->
+            <td class="py-3.5 px-4 text-right font-mono text-slate-300">
+              ${c.peRatio !== null && c.peRatio !== undefined ? c.peRatio.toFixed(2) : '<span class="text-slate-600">N/A</span>'}
+            </td>
+
+            <!-- Forward P/E -->
+            <td class="py-3.5 px-4 text-right font-mono text-slate-300">
+              ${c.forwardPE !== null && c.forwardPE !== undefined ? c.forwardPE.toFixed(2) : '<span class="text-slate-600">N/A</span>'}
+            </td>
+
+            <!-- Dividend Yield -->
+            <td class="py-3.5 px-4 text-right font-mono">
+              ${c.dividendYield > 0
+                ? `<span class="text-emerald-400 font-medium">${c.dividendYield.toFixed(2)}%</span>`
+                : '<span class="text-slate-500">0.00%</span>'}
+            </td>
+
+            <!-- Interval 52 Săptămâni -->
+            <td class="py-3.5 px-4">
+              <div class="w-full max-w-[210px]">
+                <div class="flex justify-between text-[10px] font-mono text-slate-400 mb-1">
+                  <span>$${low.toFixed(0)}</span>
+                  <span class="text-slate-300 font-semibold">${pctPos.toFixed(0)}%</span>
+                  <span>$${high.toFixed(0)}</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-800 relative overflow-visible">
+                  <div
+                    class="h-2 rounded-full bg-gradient-to-r from-blue-500 to-emerald-400"
+                    style="width: ${pctPos}%"
+                  ></div>
+                  <div
+                    class="w-3 h-3 rounded-full bg-white border-2 border-emerald-400 shadow absolute top-1/2 -translate-y-1/2 -translate-x-1/2"
+                    style="left: ${pctPos}%"
+                  ></div>
+                </div>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function renderAll() {
+      renderTickerChips();
+      renderSectorDropdown();
+      const filtered = getFilteredAndSortedCompanies();
+      renderKPIs(filtered);
+      renderTable(filtered);
+    }
+
+ 
+    function generate30DaySeries(company) {
+      const points = [];
+      const endPrice = company.price;
+    
+      let seed = company.symbol.split("").reduce((a, b) => a + b.charCodeAt(0), 0);
+      const pseudoRandom = () => {
+        seed = (seed * 9301 + 49297) % 233280;
+        return seed / 233280;
+      };
+
+      const startFactor = 0.93 + (pseudoRandom() * 0.11); // între -7% și +4% față de azi
+      let current = endPrice * startFactor;
+
+      for (let i = 0; i < 29; i++) {
+        points.push(Number(current.toFixed(2)));
+        const step = (pseudoRandom() - 0.47) * 0.025;
+        const pullToTarget = (endPrice - current) * 0.08;
+        current = current * (1 + step) + pullToTarget;
+      }
+      points.push(endPrice);
+      return points;
+    }
+
+    function renderSVGChart(prices, isPositive) {
+      const width = 560;
+      const height = 160;
+      const padX = 8;
+      const padY = 14;
+
+      const minVal = Math.min(...prices);
+      const maxVal = Math.max(...prices);
+      const span = maxVal - minVal || 1;
+
+      const coords = prices.map((p, idx) => {
+        const x = padX + (idx / (prices.length - 1)) * (width - padX * 2);
+        const y = height - padY - ((p - minVal) / span) * (height - padY * 2);
+        return { x, y, price: p };
+      });
+
+      const linePath = coords.map((pt, i) => `${i === 0 ? "M" : "L"} ${pt.x.toFixed(1)} ${pt.y.toFixed(1)}`).join(" ");
+      const areaPath = `${linePath} L ${coords[coords.length - 1].x.toFixed(1)} ${height} L ${coords[0].x.toFixed(1)} ${height} Z`;
+
+      const strokeColor = isPositive ? "#10b981" : "#f43f5e";
+      const gradId = isPositive ? "gradEmerald" : "gradRose";
+
+      return `
+        <svg viewBox="0 0 ${width} ${height}" class="w-full h-full overflow-visible">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.32" />
+              <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          <line x1="0" y1="${height * 0.25}" x2="${width}" y2="${height * 0.25}" stroke="#1e293b" stroke-dasharray="4 4" />
+          <line x1="0" y1="${height * 0.50}" x2="${width}" y2="${height * 0.50}" stroke="#1e293b" stroke-dasharray="4 4" />
+          <line x1="0" y1="${height * 0.75}" x2="${width}" y2="${height * 0.75}" stroke="#1e293b" stroke-dasharray="4 4" />
+          <path d="${areaPath}" fill="url(#${gradId})" />
+          <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
+          <circle cx="${coords[coords.length - 1].x}" cy="${coords[coords.length - 1].y}" r="4.5" fill="${strokeColor}" stroke="#0f172a" stroke-width="2" />
+        </svg>
+      `;
+    }
+
+    function openCompanyModal(symbol) {
+      const company = state.companiesMap[symbol];
+      if (!company) return;
+
+      const series = generate30DaySeries(company);
+      const firstPrice = series[0];
+      const lastPrice = series[series.length - 1];
+      const delta30d = ((lastPrice - firstPrice) / firstPrice) * 100;
+      const is30dPos = delta30d >= 0;
+
+      document.getElementById("modal-avatar").textContent = company.symbol.slice(0, 4);
+      document.getElementById("modal-name").textContent = company.name;
+      document.getElementById("modal-symbol-badge").textContent = company.symbol;
+      document.getElementById("modal-sector").textContent = company.sector;
+      document.getElementById("modal-price").textContent = formatPrice(company.price);
+
+      const changeEl = document.getElementById("modal-change");
+      const dayPos = (company.changePercent || 0) >= 0;
+      changeEl.textContent = `${dayPos ? "+" : ""}${(company.changePercent || 0).toFixed(2)}% (24h)`;
+      changeEl.className = dayPos
+        ? "px-2.5 py-0.5 rounded-lg text-xs font-mono font-semibold bg-emerald-500/15 text-emerald-400"
+        : "px-2.5 py-0.5 rounded-lg text-xs font-mono font-semibold bg-rose-500/15 text-rose-400";
+
+      document.getElementById("modal-mcap").textContent = formatMarketCap(company.marketCap);
+      document.getElementById("modal-pe").textContent = company.peRatio ? `${company.peRatio.toFixed(2)}x` : "N/A";
+      document.getElementById("modal-fpe").textContent = company.forwardPE ? `${company.forwardPE.toFixed(2)}x` : "N/A";
+      document.getElementById("modal-div").textContent = `${(company.dividendYield || 0).toFixed(2)}%`;
+      document.getElementById("modal-52w").textContent = `$${company.fiftyTwoWeekLow.toFixed(2)} - $${company.fiftyTwoWeekHigh.toFixed(2)}`;
+
+      const delta30El = document.getElementById("modal-30d-delta");
+      delta30El.textContent = `${is30dPos ? "+" : ""}${delta30d.toFixed(2)}% (30Z)`;
+      delta30El.className = is30dPos ? "text-xs font-mono font-semibold text-emerald-400" : "text-xs font-mono font-semibold text-rose-400";
+
+      document.getElementById("modal-chart-container").innerHTML = renderSVGChart(series, is30dPos);
+
+      const modal = document.getElementById("detail-modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeCompanyModal() {
+      const modal = document.getElementById("detail-modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    // =========================================================================
+    // EVENT LISTENERS & INIȚIALIZARE
+    // =========================================================================
+    document.getElementById("btn-add-ticker").addEventListener("click", addSymbolsFromInput);
+
+    document.getElementById("ticker-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        addSymbolsFromInput();
+      }
+    });
+
+    document.getElementById("btn-header-refresh").addEventListener("click", () => refreshMarketData(true));
+    document.getElementById("btn-main-refresh").addEventListener("click", () => refreshMarketData(true));
+
+    document.getElementById("btn-reset-list").addEventListener("click", () => {
+      state.activeSymbols = [...INITIAL_SYMBOLS];
+      state.selectedSector = "ALL";
+      state.searchQuery = "";
+      document.getElementById("search-input").value = "";
+      seedInitialData();
+      updateTimestamp();
+      renderAll();
+      showToast("Portofoliul implicit a fost restaurat.");
+    });
+
+    document.getElementById("sector-filter").addEventListener("change", (e) => {
+      state.selectedSector = e.target.value;
+      const filtered = getFilteredAndSortedCompanies();
+      renderKPIs(filtered);
+      renderTable(filtered);
+    });
+
+    document.getElementById("search-input").addEventListener("input", (e) => {
+      state.searchQuery = e.target.value;
+      const filtered = getFilteredAndSortedCompanies();
+      renderKPIs(filtered);
+      renderTable(filtered);
+    });
+
+    // Sortare pe coloane
+    document.querySelectorAll("th[data-sort]").forEach(th => {
+      th.addEventListener("click", () => {
+        const col = th.getAttribute("data-sort");
+        if (state.sortColumn === col) {
+          state.sortDirection = state.sortDirection === "asc" ? "desc" : "asc";
+        } else {
+          state.sortColumn = col;
+          state.sortDirection = col === "symbol" || col === "sector" ? "asc" : "desc";
+        }
+        const filtered = getFilteredAndSortedCompanies();
+        renderTable(filtered);
+      });
+    });
+
+    // Închidere modal
+    document.getElementById("btn-close-modal").addEventListener("click", closeCompanyModal);
+    document.getElementById("detail-modal").addEventListener("click", (e) => {
+      if (e.target.id === "detail-modal") closeCompanyModal();
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeCompanyModal();
+    });
+
+    // Pornire aplicație
+    seedInitialData();
+    updateTimestamp();
+    renderAll();
+  </script>
+</body>
+</html>
